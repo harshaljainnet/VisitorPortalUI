@@ -1,0 +1,142 @@
+﻿@page
+@inject IConfiguration Configuration
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Host Management";
+}
+
+<div class="container mt-5">
+    <h2 class="text-primary mb-4 text-center">Host Management</h2>
+
+    <div class="alert alert-danger d-none" id="errorAlert"></div>
+
+    <!-- Add / Assign Host -->
+    <div class="card mb-4 shadow-sm">
+        <div class="card-header bg-primary text-white">Assign Role</div>
+        <div class="card-body">
+            <form id="addHostForm" class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label">Select User from AD</label>
+                    <select class="form-select" id="adUserSelect" required>
+                        <option value="">-- Select User --</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Role</label>
+                    <select class="form-select" id="roleSelect" required>
+                        <option value="Host" selected>Host</option>
+                        <option value="Admin">Admin</option>
+                        <option value="Security">Security</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-center">
+                    <div class="form-check mt-4">
+                        <input class="form-check-input" type="checkbox" id="isActiveCheck" checked />
+                        <label class="form-check-label">Active</label>
+                    </div>
+                </div>
+                <div class="col-md-2 text-center mt-2">
+                    <button type="submit" class="btn btn-primary px-4">Add Host</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Hosts Table -->
+    <div class="table-responsive">
+        <table class="table table-striped table-hover table-bordered text-center align-middle" id="hostsTable">
+            <thead class="table-dark">
+                <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Mobile</th>
+                    <th>Role</th>
+                    <th>Active</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        //const apiBase = "http://localhost:5290/api/host";
+        const apiBase = "@Configuration["ApiSettings:BaseUrl"]/host";
+
+        function loadADUsers() {
+            fetch(`${apiBase}/getadusers`)
+                .then(res => res.json())
+                .then(data => {
+                    const select = $("#adUserSelect");
+                    select.empty();
+                    select.append(`<option value="">-- Select User --</option>`);
+                    data.forEach(u => select.append(`<option value="${u.id}">${u.name} (${u.email})</option>`));
+                });
+        }
+
+        function loadHosts() {
+            fetch(`${apiBase}/getallhosts`)
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = $("#hostsTable tbody");
+                    tbody.empty();
+                    data.forEach((h, i) => {
+                        tbody.append(`<tr>
+                            <td>${i + 1}</td>
+                            <td>${h.name}</td>
+                            <td>${h.email}</td>
+                            <td>${h.mobile}</td>
+                            <td>${h.role}</td>
+                            <td>
+                                <input type="checkbox" ${h.isActive ? "checked" : ""} onchange="toggleActive(${h.id}, this.checked)" />
+                            </td>
+                        </tr>`);
+                    });
+                });
+        }
+
+        function toggleActive(id, isActive) {
+            fetch(`${apiBase}/toggle`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({id, isActive})
+            }).then(() => loadHosts());
+        }
+
+        $(document).ready(function() {
+            loadADUsers();
+            loadHosts();
+
+            $("#addHostForm").submit(function(e) {
+                e.preventDefault();
+                const newHost = {
+                    id: parseInt($("#adUserSelect").val()),
+                    role: $("#roleSelect").val(),
+                    isActive: $("#isActiveCheck").is(":checked")
+                };
+                fetch(`${apiBase}/addhost`, {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(newHost)
+                })
+                .then(res => {
+                    if(!res.ok) return res.text().then(txt => { throw new Error(txt); });
+                    return res.json();
+                })
+                .then(() => {
+                    loadHosts();
+                    $("#adUserSelect").val("");
+                    $("#roleSelect").val("Host");
+                    $("#isActiveCheck").prop("checked", true);
+                    $("#errorAlert").addClass("d-none");
+                })
+                .catch(err => {
+                    $("#errorAlert").removeClass("d-none").text(err.message);
+                });
+            });
+        });
+    </script>
+}

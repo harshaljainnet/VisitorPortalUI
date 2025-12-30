@@ -1,0 +1,250 @@
+﻿@page
+@inject IConfiguration Configuration
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Visitor Check-In";
+}
+
+<div class="container mt-5">
+    <h2 class="text-primary mb-4 text-center">Visitor Request Submission</h2>
+
+    <form id="visitorRequestForm" class="p-4 border rounded shadow-sm bg-white mb-5 row g-3 justify-content-center">
+        <div class="col-md-4">
+            <label class="form-label">Select Visitor</label>
+            <select class="form-select" id="visitorName" required>
+                <option value="">-- Select Visitor --</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label">Company</label>
+            <input type="text" class="form-control" id="visitorCompany" disabled />
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label">Visitor Type</label>
+            <input type="text" class="form-control" id="visitorType" disabled />
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label">Select Host</label>
+            <select class="form-select" id="hostSelect" required>
+                <option value="">-- Select Host --</option>
+            </select>
+        </div>
+
+        <!-- PURPOSE OF VISIT -->
+        <div class="col-md-8">
+            <label class="form-label">Purpose Of Visit</label>
+            <input type="text" class="form-control" id="purpose" placeholder="Enter purpose of visit" required />
+        </div>
+
+        <div class="col-12 text-center mt-3">
+            <button type="submit" class="btn btn-primary px-4">Submit Request</button>
+        </div>
+    </form>
+
+    <hr />
+
+    <!-- SUBMITTED -->
+    <h2 class="text-warning mb-3 text-center">Submitted Requests</h2>
+    <div class="table-responsive mb-5">
+        <table class="table table-striped table-hover table-bordered bg-white align-middle text-center" id="submittedTable">
+            <thead class="table-dark">
+                <tr>
+                    <th>Visitor ID</th>
+                    <th>Visitor</th>
+                    <th>Company</th>
+                    <th>Type</th>
+                    <th>Host</th>
+                    <th>Purpose</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <!-- APPROVED / REJECTED -->
+    <h2 class="text-success mb-3 text-center">Approved / Rejected Requests</h2>
+    <div class="table-responsive mb-5">
+        <table class="table table-striped table-hover table-bordered bg-white align-middle text-center" id="approvedTable">
+            <thead class="table-dark">
+                <tr>
+                    <th>Visitor ID</th>
+                    <th>Visitor</th>
+                    <th>Company</th>
+                    <th>Type</th>
+                    <th>Host</th>
+                    <th>Purpose</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <!-- CHECKED IN -->
+    <h2 class="text-primary mb-3 text-center">Checked-In Visitors</h2>
+    <div class="table-responsive">
+        <table class="table table-striped table-hover table-bordered bg-white align-middle text-center" id="checkedInTable">
+            <thead class="table-dark">
+                <tr>
+                    <th>Visitor ID</th>
+                    <th>Visitor</th>
+                    <th>Company</th>
+                    <th>Type</th>
+                    <th>Host</th>
+                    <th>Purpose</th>
+                    <th>Status</th>
+                    <th>Check-In Time</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+
+        //const apiBase = "http://localhost:5290/api/checkin";
+        const apiBase = "@Configuration["ApiSettings:BaseUrl"]/checkin";
+        let visitorsMaster = [];
+
+        // Load Initial
+        async function loadInitialData() {
+            try {
+                const visitorsRes = await fetch(`${apiBase}/getregisteredvisitors`);
+                visitorsMaster = await visitorsRes.json();
+
+                const visitorSelect = $("#visitorName");
+                visitorsMaster.forEach(v => {
+                    visitorSelect.append(`<option value="${v.visitorId}" data-company="${v.company}" data-type="${v.type}">${v.name}</option>`);
+                });
+
+                const hostsRes = await fetch(`${apiBase}/gethostusers`);
+                const hosts = await hostsRes.json();
+                const hostSelect = $("#hostSelect");
+                hosts.filter(h => h.isActive).forEach(h => {
+                    hostSelect.append(`<option value="${h.name}">${h.name}</option>`);
+                });
+
+                loadVisitorRequests();
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        // Autofill
+        $(document).on("change", "#visitorName", function () {
+            const selectedId = parseInt($(this).val());
+            const visitor = visitorsMaster.find(v => v.visitorId === selectedId);
+
+            $("#visitorCompany").val(visitor ? visitor.company : "");
+            $("#visitorType").val(visitor ? visitor.type : "");
+        });
+
+        // Submit
+        $("#visitorRequestForm").submit(async function (e) {
+            e.preventDefault();
+
+            const request = {
+                VisitorId: parseInt($("#visitorName").val()),
+                Host: $("#hostSelect").val(),
+                PurposeOfVisit: $("#purpose").val(),
+                CheckOutTime: "",
+                Status: "Requested"
+            };
+
+            try {
+                const res = await fetch(`${apiBase}/submitcheckinrequest`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(request)
+                });
+
+                if (res.ok) {
+                    alert("Visitor request submitted!");
+                    loadVisitorRequests();
+                    $(this)[0].reset();
+                } else alert("Failed to submit");
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        // Load
+        async function loadVisitorRequests() {
+            const res = await fetch(`${apiBase}/getcheckinrequests`);
+            const requests = await res.json();
+
+            $("#submittedTable tbody").empty();
+            $("#approvedTable tbody").empty();
+            $("#checkedInTable tbody").empty();
+
+            requests.forEach(r => {
+                const visitor = visitorsMaster.find(v => v.visitorId === r.visitorId);
+                const name = visitor ? visitor.name : "-";
+                const company = visitor ? visitor.company : "-";
+                const type = visitor ? visitor.type : "-";
+
+                if (r.status === "Requested") {
+                    $("#submittedTable tbody").append(`
+                        <tr>
+                            <td>${r.visitorId}</td>
+                            <td>${name}</td>
+                            <td>${company}</td>
+                            <td>${type}</td>
+                            <td>${r.host}</td>
+                            <td>${r.purposeOfVisit ?? "-"}</td>
+                            <td>${r.status}</td>
+                            <td>
+                                <button class="btn btn-success btn-sm" onclick="approve(${r.visitorId})">Approve</button>
+                                <button class="btn btn-danger btn-sm" onclick="reject(${r.visitorId})">Reject</button>
+                            </td>
+                        </tr>`);
+                }
+                else if (r.status === "Approved" || r.status === "Rejected") {
+                    $("#approvedTable tbody").append(`
+                        <tr>
+                            <td>${r.visitorId}</td>
+                            <td>${name}</td>
+                            <td>${company}</td>
+                            <td>${type}</td>
+                            <td>${r.host}</td>
+                            <td>${r.purposeOfVisit ?? "-"}</td>
+                            <td>${r.status}</td>
+                            <td>${r.status === "Approved"
+                                ? `<button class="btn btn-primary btn-sm" onclick="checkInVisitor(${r.visitorId})">Check-In</button>`
+                                : "-"}</td>
+                        </tr>`);
+                }
+                else if (r.status === "CheckedIn") {
+                    $("#checkedInTable tbody").append(`
+                        <tr>
+                            <td>${r.visitorId}</td>
+                            <td>${name}</td>
+                            <td>${company}</td>
+                            <td>${type}</td>
+                            <td>${r.host}</td>
+                            <td>${r.purposeOfVisit ?? "-"}</td>
+                            <td>${r.status}</td>
+                            <td>${r.checkInTime}</td>
+                        </tr>`);
+                }
+            });
+        }
+
+        // Approve / Reject / CheckIn
+        async function approve(id){ await fetch(`${apiBase}/approve/${id}`,{method:"POST"}); loadVisitorRequests();}
+        async function reject(id){ await fetch(`${apiBase}/reject/${id}`,{method:"POST"}); loadVisitorRequests();}
+        async function checkInVisitor(id){ await fetch(`${apiBase}/checkinvisitor/${id}`,{method:"POST"}); loadVisitorRequests();}
+
+        $(document).ready(loadInitialData);
+
+    </script>
+}

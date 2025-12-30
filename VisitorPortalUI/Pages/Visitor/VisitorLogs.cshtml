@@ -1,0 +1,136 @@
+﻿@page
+@inject IConfiguration Configuration
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Visitor Logs";
+}
+
+<div class="container mt-4">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <h4 class="mb-0">Visitor Logs</h4>
+            <button class="btn btn-light btn-sm" id="exportCsv">Export CSV</button>
+        </div>
+        <div class="card-body">
+
+            <!-- Filters -->
+            <div class="row mb-3 g-3">
+                <div class="col-md-3">
+                    <label class="form-label">From Date</label>
+                    <input type="date" class="form-control" id="fromDate">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">To Date</label>
+                    <input type="date" class="form-control" id="toDate">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Search Visitor</label>
+                    <input type="text" class="form-control" id="searchVisitor" placeholder="Name / Company / Host">
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button class="btn btn-primary w-100" id="applyFilter">Apply Filter</button>
+                </div>
+            </div>
+
+            <!-- Visitor Table -->
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="visitorTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Visitor ID</th>
+                            <th>Visitor Name</th>
+                            <th>Company</th>
+                            <th>Type</th>
+                            <th>Host</th>
+                            <th>Purpose</th>
+                            <th>Check-In Time</th>
+                            <th>Check-Out Time</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        //const apiBase = "http://localhost:5290/api/visitorlogs";
+        const apiBase = "@Configuration["ApiSettings:BaseUrl"]/visitorlogs";
+
+        let visitors = [];
+
+        async function loadVisitorLogs() {
+            try {
+                const res = await fetch(`${apiBase}/getallvisitorlogs`);
+                visitors = await res.json();
+                renderTable(visitors);
+            } catch (err) {
+                console.error("Error loading visitor logs:", err);
+            }
+        }
+
+        function renderTable(filteredVisitors) {
+            const tbody = $("#visitorTable tbody");
+            tbody.empty();
+            filteredVisitors.forEach(v => {
+                tbody.append(`<tr>
+                    <td>${v.visitorId}</td>
+                    <td>${v.name}</td>
+                    <td>${v.company}</td>
+                    <td>${v.type}</td>
+                    <td>${v.host}</td>
+                    <td>${v.purposeOfVisit || "-"}</td>
+                    <td>${v.checkIn}</td>
+                    <td>${v.checkOut}</td>
+                </tr>`);
+            });
+        }
+
+        function applyFilter() {
+            const fromDate = $("#fromDate").val();
+            const toDate = $("#toDate").val();
+            const search = $("#searchVisitor").val().toLowerCase();
+
+            const filtered = visitors.filter(v => {
+                const checkInDate = new Date(v.checkIn);
+                let validDate = true;
+                if(fromDate) validDate = validDate && (checkInDate >= new Date(fromDate));
+                if(toDate) validDate = validDate && (checkInDate <= new Date(toDate));
+
+                const validSearch = !search ||
+                    (v.name?.toLowerCase().includes(search)) ||
+                    (v.company?.toLowerCase().includes(search)) ||
+                    (v.host?.toLowerCase().includes(search));
+
+                return validDate && validSearch;
+            });
+
+            renderTable(filtered);
+        }
+
+        $(document).ready(function() {
+            loadVisitorLogs();
+
+            $("#applyFilter").click(applyFilter);
+
+            $("#exportCsv").click(function() {
+                let csv = "Visitor ID,Visitor Name,Company,Type,Host,Purpose,Check-In Time,Check-Out Time\n";
+                $("#visitorTable tbody tr").each(function() {
+                    const row = [];
+                    $(this).find("td").each(function() {
+                        row.push($(this).text());
+                    });
+                    csv += row.join(",") + "\n";
+                });
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(blob);
+                link.download = "VisitorLogs.csv";
+                link.click();
+            });
+        });
+    </script>
+}

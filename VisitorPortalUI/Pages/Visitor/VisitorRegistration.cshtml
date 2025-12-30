@@ -1,0 +1,166 @@
+﻿@page
+@inject IConfiguration Configuration
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Visitor Registration";
+}
+
+<h2 class="mb-4">Visitor Registration</h2>
+
+<div id="message"></div>
+
+<form id="visitorForm" class="p-4 border rounded shadow-sm bg-white">
+    <div class="mb-3">
+        <label class="form-label">Name</label>
+        <input type="text" id="Name" class="form-control" required />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Company</label>
+        <input type="text" id="Company" class="form-control" required />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Visitor Type</label>
+        <select id="Type" class="form-select">
+            <option>Client</option>
+            <option>Contractor</option>
+            <option>Vendor</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">ID Type</label>
+        <select id="IdType" class="form-select">
+            <option>Passport</option>
+            <option>Driver License</option>
+            <option>Aadhar</option>
+            <option>Other</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">ID Number</label>
+        <input type="text" id="IdNumber" class="form-control" required />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Mobile Number</label>
+        <input type="tel" id="Mobile" class="form-control" required />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Email ID</label>
+        <input type="email" id="Email" class="form-control" required />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Register</button>
+</form>
+
+<hr />
+
+<h3 class="mt-4">Registered Visitors</h3>
+
+<div class="mb-2">
+    <input type="text" id="visitorSearch" class="form-control" placeholder="Search visitors..." />
+</div>
+
+<div class="table-responsive">
+    <table class="table table-striped table-bordered text-center align-middle" id="visitorsTable">
+        <thead class="table-dark">
+            <tr>
+                <th>#</th>
+                <th>Name</th>
+                <th>Company</th>
+                <th>Type</th>
+                <th>ID Type</th>
+                <th>ID Number</th>
+                <th>Mobile</th>
+                <th>Email</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+    <script>
+
+        //const getVisitorsApi = "http://localhost:5290/api/visitorregistration/getvisitors";
+        //const addVisitorApi = "http://localhost:5290/api/visitorregistration/addvisitor";
+
+        const getVisitorsApi = "@Configuration["ApiSettings:BaseUrl"]/visitorregistration/getvisitors";
+        const addVisitorApi = "@Configuration["ApiSettings:BaseUrl"]/visitorregistration/addvisitor";
+
+        // Load Visitors
+        function loadVisitors() {
+            fetch(getVisitorsApi)
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = $("#visitorsTable tbody");
+                    tbody.empty();
+
+                    data.forEach((v, i) => {
+                        tbody.append(`
+                            <tr>
+                                <td>${i + 1}</td>
+                                <td>${v.name}</td>
+                                <td>${v.company}</td>
+                                <td>${v.type}</td>
+                                <td>${v.idType}</td>
+                                <td>${v.idNumber}</td>
+                                <td>${v.mobile}</td>
+                                <td>${v.email}</td>
+                            </tr>`);
+                    });
+                })
+                .catch(err => console.error("Error fetching visitors:", err));
+        }
+
+        // Add Visitor
+        $("#visitorForm").on("submit", function (e) {
+            e.preventDefault();
+
+            const visitor = {
+                name: $("#Name").val(),
+                company: $("#Company").val(),
+                type: $("#Type").val(),
+                idType: $("#IdType").val(),
+                idNumber: $("#IdNumber").val(),
+                mobile: $("#Mobile").val(),
+                email: $("#Email").val()
+            };
+
+            fetch(addVisitorApi, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(visitor)
+            })
+            .then(async res => {
+                if (!res.ok) throw new Error(await res.text());
+                return res.json();
+            })
+            .then(result => {
+                $("#message").html(`<div class="alert alert-success">${result.message || "Visitor added successfully"}</div>`);
+                $("#visitorForm")[0].reset();
+                loadVisitors();
+            })
+            .catch(err => {
+                $("#message").html(`<div class="alert alert-danger">Failed to add visitor</div>`);
+                console.error(err);
+            });
+        });
+
+        // Search
+        $("#visitorSearch").on("keyup", function () {
+            const value = $(this).val().toLowerCase();
+            $("#visitorsTable tbody tr").filter(function () {
+                $(this).toggle($(this).text().toLowerCase().indexOf(value) > -1)
+            });
+        });
+
+        $(document).ready(loadVisitors);
+
+    </script>
+}

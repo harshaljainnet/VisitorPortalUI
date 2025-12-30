@@ -1,0 +1,81 @@
+﻿@page
+@inject IConfiguration Configuration
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Check-Out Visitor";
+}
+
+<div class="container mt-5">
+    <h2 class="text-primary mb-4 text-center">Check-Out Visitor</h2>
+
+    <div class="table-responsive">
+        <table class="table table-striped table-hover table-bordered align-middle bg-white" id="checkedInTable">
+            <thead class="table-dark">
+                <tr>
+                    <th>Visitor ID</th>
+                    <th>Name</th>
+                    <th>Company</th>
+                    <th>Type</th>
+                    <th>Host</th>
+                    <th>Purpose Of Visit</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        //const apiBase = "http://localhost:5290/api/checkout";
+        const apiBase = "@Configuration["ApiSettings:BaseUrl"]/checkout";
+
+        // Load all checked-in visitors
+        async function loadCheckedInVisitors() {
+            try {
+                const res = await fetch(`${apiBase}/getcheckedinvisitors`);
+                const visitors = await res.json();
+                const tbody = $("#checkedInTable tbody").empty();
+
+                if (visitors.length === 0) {
+                    tbody.append('<tr><td colspan="7" class="text-center">No visitors currently checked in.</td></tr>');
+                } else {
+                    visitors.forEach(v => {
+                        tbody.append(`<tr>
+                            <td>${v.visitorId}</td>
+                            <td>${v.name}</td>
+                            <td>${v.company}</td>
+                            <td>${v.type}</td>
+                            <td>${v.host}</td>
+                            <td>${v.purposeOfVisit || "-"}</td>
+                            <td>
+                                <button class="btn btn-danger btn-sm" onclick="checkOutVisitor(${v.visitorId})">Check-Out</button>
+                            </td>
+                        </tr>`);
+                    });
+                }
+            } catch (err) {
+                console.error("Error loading checked-in visitors:", err);
+            }
+        }
+
+        // Check-out visitor
+        async function checkOutVisitor(visitorId) {
+            try {
+                const res = await fetch(`${apiBase}/checkoutvisitor/${visitorId}`, { method: "POST" });
+                if (res.ok) {
+                    loadCheckedInVisitors();
+                } else {
+                    const msg = await res.text();
+                    alert("Failed to check out: " + msg);
+                }
+            } catch (err) {
+                console.error("Error checking out visitor:", err);
+            }
+        }
+
+        $(document).ready(loadCheckedInVisitors);
+    </script>
+}

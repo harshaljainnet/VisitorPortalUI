@@ -1,0 +1,186 @@
+﻿@page
+@inject IConfiguration Configuration
+@{
+    Layout = "/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Visitor Settings";
+}
+
+<div class="container mt-4">
+    <h2 class="mb-4">Visitor Management Settings</h2>
+
+    <div id="message" class="alert alert-success d-none"></div>
+
+    <div class="accordion" id="visitorSettingsAccordion">
+
+        <!-- Notification Settings -->
+        <div class="card mb-3 shadow-sm">
+            <div class="card-header bg-primary text-white" data-bs-toggle="collapse" data-bs-target="#notificationSettings">
+                <h5 class="mb-0">Notification Settings</h5>
+            </div>
+            <div id="notificationSettings" class="collapse show card-body">
+                <form id="notificationForm">
+                    <div class="form-check">
+                        <input type="checkbox" id="EnableEmail" class="form-check-input" />
+                        <label for="EnableEmail" class="form-check-label">Email Notifications</label>
+                    </div>
+                    <div class="form-check">
+                        <input type="checkbox" id="EnableSMS" class="form-check-input" />
+                        <label for="EnableSMS" class="form-check-label">SMS Notifications</label>
+                    </div>
+                    <div class="mb-3">
+                        <label for="NotifyEmail" class="form-label">Notification Email</label>
+                        <input type="email" id="NotifyEmail" class="form-control" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="NotifySMS" class="form-label">Notification SMS</label>
+                        <input type="text" id="NotifySMS" class="form-control" />
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Notification Settings</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Visitor Limits & Rules -->
+        <div class="card mb-3 shadow-sm">
+            <div class="card-header bg-primary text-white" data-bs-toggle="collapse" data-bs-target="#visitorLimits">
+                <h5 class="mb-0">Visitor Limits & Rules</h5>
+            </div>
+            <div id="visitorLimits" class="collapse card-body">
+                <form id="limitsForm">
+                    <div class="mb-3">
+                        <label for="MaxVisitors" class="form-label">Maximum Visitors</label>
+                        <input type="number" id="MaxVisitors" class="form-control" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="AllowedTypes" class="form-label">Allowed Visitor Types</label>
+                        <select id="AllowedTypes" class="form-select" multiple>
+                            <option value="Client">Client</option>
+                            <option value="Vendor">Vendor</option>
+                            <option value="Contractor">Contractor</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="VisitHours" class="form-label">Visiting Hours</label>
+                        <input type="text" id="VisitHours" class="form-control" />
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Limits & Rules</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Miscellaneous Settings -->
+        <div class="card mb-3 shadow-sm">
+            <div class="card-header bg-primary text-white" data-bs-toggle="collapse" data-bs-target="#miscSettings">
+                <h5 class="mb-0">Miscellaneous Settings</h5>
+            </div>
+            <div id="miscSettings" class="collapse card-body">
+                <form id="miscForm">
+                    <div class="mb-3">
+                        <label for="BadgeTemplate" class="form-label">Badge Template</label>
+                        <input type="text" id="BadgeTemplate" class="form-control" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="MaxVisitDuration" class="form-label">Max Visit Duration (hours)</label>
+                        <input type="number" id="MaxVisitDuration" class="form-control" />
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Misc Settings</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        //const API_BASE = 'http://localhost:5290/api/Settings';
+        const API_BASE = "@Configuration["ApiSettings:BaseUrl"]/Settings";
+
+        async function getData(url) {
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`GET failed: ${res.status}`);
+                return await res.json();
+            } catch (err) {
+                console.error(err);
+                return null;
+            }
+        }
+
+        async function postData(url, data) {
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                if (!res.ok) throw new Error(`POST failed: ${res.status}`);
+                return await res.json();
+            } catch (err) {
+                console.error(err);
+                return { message: 'Failed to save settings' };
+            }
+        }
+
+        function showMessage(msg) {
+            const div = document.getElementById('message');
+            div.innerText = msg;
+            div.classList.remove('d-none');
+            setTimeout(() => div.classList.add('d-none'), 3000);
+        }
+
+        async function loadSettings() {
+            const settings = await getData(`${API_BASE}/GetAll`);
+            if (!settings) return;
+
+            document.getElementById('EnableEmail').checked = settings.enableEmail;
+            document.getElementById('EnableSMS').checked = settings.enableSMS;
+            document.getElementById('NotifyEmail').value = settings.notifyEmail || '';
+            document.getElementById('NotifySMS').value = settings.notifySMS || '';
+
+            document.getElementById('MaxVisitors').value = settings.maxVisitors || '';
+            const allowed = settings.allowedTypes || [];
+            [...document.getElementById('AllowedTypes').options].forEach(opt => {
+                opt.selected = allowed.includes(opt.value);
+            });
+            document.getElementById('VisitHours').value = settings.visitHours || '';
+
+            document.getElementById('BadgeTemplate').value = settings.badgeTemplate || '';
+            document.getElementById('MaxVisitDuration').value = settings.maxVisitDuration || '';
+        }
+
+        document.getElementById('notificationForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const data = {
+                EnableEmail: document.getElementById('EnableEmail').checked,
+                EnableSMS: document.getElementById('EnableSMS').checked,
+                NotifyEmail: document.getElementById('NotifyEmail').value,
+                NotifySMS: document.getElementById('NotifySMS').value
+            };
+            const result = await postData(`${API_BASE}/SaveNotification`, data);
+            showMessage(result.message);
+        });
+
+        document.getElementById('limitsForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const data = {
+                MaxVisitors: document.getElementById('MaxVisitors').value,
+                AllowedTypes: Array.from(document.getElementById('AllowedTypes').selectedOptions).map(o => o.value),
+                VisitHours: document.getElementById('VisitHours').value
+            };
+            const result = await postData(`${API_BASE}/SaveLimits`, data);
+            showMessage(result.message);
+        });
+
+        document.getElementById('miscForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const data = {
+                BadgeTemplate: document.getElementById('BadgeTemplate').value,
+                MaxVisitDuration: document.getElementById('MaxVisitDuration').value
+            };
+            const result = await postData(`${API_BASE}/SaveMisc`, data);
+            showMessage(result.message);
+        });
+
+        loadSettings();
+    </script>
+}
